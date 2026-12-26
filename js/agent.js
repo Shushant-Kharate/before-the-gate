@@ -283,6 +283,8 @@ export function timeline(s, plan) {
 /* ---------- When something goes wrong ---------- */
 
 const FINE = /\b(not|isn'?t) (late|delayed|stuck)\b|\bno (traffic|delay|jam|problem)|(didn'?t|did not) forget|nahi bh(oo|u)l|\b(is|are|am|i'?m|running|still) on time\b|\ball good\b/gi;
+// Words that may stay behind after the good news is taken out. Anything else means there is more to the message.
+const FILLER = /\b(the|my|our|a|bus|train|metro|cab|car|auto|i|we|it|is|am|are|and|so|far|now|still|yet|today|here|there|everything|anything|good|ok|okay|yes|all|also|very|moving|going)\b|[\s.,!]+/gi;
 const KIND = [
   ['lost', /\b(i am|i'?m|we are|got) lost\b|lost my way|wrong (exam )?(cent(re|er)|place|school|college|address|location)|(can'?t|cannot|can not|unable to|not able to) find (the |my )?(exam )?(cent(re|er)|school|college|gate|venue)|galat (cent|jagah|school|college)|ra(a)?sta bh(oo|u)l|रास्ता भूल|गलत (सेंटर|जगह|स्कूल|कॉलेज)/i],
   ['missed', /\bmiss(ed)? (my |the |our )?(train|bus|flight|metro|cab|local)|\b(train|bus|metro|local|gaa?di) (chh?(oo|u)t|nikal)|(ट्रेन|बस|गाड़ी|मेट्रो).{0,4}(छूट|निकल)/i],
@@ -312,7 +314,7 @@ export function readMinutes(text) {
   const t = text.toLowerCase().replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/घण्ट/g, 'घंट')
     .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[ -](one|two|three|four|five|six|seven|eight|nine)(?![a-z])`, 'gu'), (_, a, b) => NUMBER[a] + NUMBER[b])
     .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(${word})(?=\s*(?:and (?:a )?half|${HOUR}|${MINUTE}))`, 'gu'), (w) => NUMBER[w])
-    .replace(/\ban? hour and a half/g, '1.5 hour').replace(/(\d+) (?:hours? )?and (?:a )?half/g, '$1.5').replace(/\bcouple of(?= h)/g, '2')
+    .replace(/\ban? hour and a half/g, '1.5 hour').replace(/(\d+) (?:hours? )?and (?:a )?half/g, '$1.5').replace(/\bcouple of(?= h)/g, '2').replace(/\ban? (hour|minute) or two/g, '2 $1')
     .replace(/\b(?:half an? hour|half hour|aadh[ae] ghant\w*)|आध[ाे] घंट[ाे]/g, '30 min')
     .replace(new RegExp(String.raw`(?:sa+d?dh?e|साढ़े|साढ़े)\s*(\d+)`, 'g'), '$1.5').replace(/(?:dedh|डेढ़|डेढ़)/g, '1.5').replace(/(?:dhai|ढाई)/g, '2.5')
     .replace(/\ban? (?=hour)/g, '1 ');
@@ -330,7 +332,7 @@ export function readDisruption(text) {
   // Take out the "not late", "didn't forget" parts first: whatever is left may still be a problem.
   const rest = text.replace(FINE, ' ');
   const match = KIND.find(([kind, re]) => re.test(rest) && !(kind === 'forgot' && /(nahi|nhi) mil|नहीं मिल/i.test(rest) && !ITEM.some(([, item]) => item.test(rest))));
-  if (!match) return rest !== text ? { kind: 'fine', minutes: null, item: null } : null;
+  if (!match) return rest !== text && !rest.replace(FILLER, '') ? { kind: 'fine', minutes: null, item: null } : null;
   const [kind] = match, minutes = readMinutes(rest);
   // An amount is mentioned but not understood: ask, never guess.
   const unclear = minutes == null && /[\d०-९]|hour|\bhrs?\b|minute|\bmins?\b|ghant|घंट|घण्ट|मिनट|मिनिट/i.test(rest.replace(/\b(no|number|gate|platform|nh)[ -]?\d+/gi, ''));

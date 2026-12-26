@@ -1,0 +1,101 @@
+WEBVTT
+
+00:00:00.200 --> 00:00:05.500
+This is Before the Gate, an AI agent that gets students to their exam before the gate closes.
+
+00:00:06.300 --> 00:00:09.377
+Entrance exam gates in India close at a fixed minute.
+
+00:00:09.377 --> 00:00:14.051
+This year a student was refused two minutes late, after a seventy kilometre trip.
+
+00:00:14.051 --> 00:00:16.900
+Others were sent to the wrong place by a map app.
+
+00:00:16.900 --> 00:00:18.211
+Maps show you the way.
+
+00:00:18.211 --> 00:00:22.600
+They don't question the pin, or tell you what to do when the bus breaks down.
+
+00:00:23.400 --> 00:00:25.179
+Here is a trip across Mumbai.
+
+00:00:25.179 --> 00:00:28.856
+The agent chooses each step from what it still needs to know.
+
+00:00:28.856 --> 00:00:32.948
+The first search can't find the college, so it rewrites the address.
+
+00:00:32.948 --> 00:00:37.100
+Then it gets a second opinion, and compares the pin with the PIN code.
+
+00:00:37.900 --> 00:00:40.525
+The first search had only found the area.
+
+00:00:40.525 --> 00:00:44.400
+The second one found the building, so the agent moved the pin.
+
+00:00:45.200 --> 00:00:49.543
+Then it plans backwards from gate closing, and gives one clear answer:
+
+00:00:49.543 --> 00:00:50.400
+when to leave.
+
+00:00:51.200 --> 00:00:55.271
+Every buffer is shown, and marked as live data or an assumption.
+
+00:00:55.271 --> 00:00:58.028
+A language model reviews the finished plan.
+
+00:00:58.028 --> 00:01:02.099
+It can add spare time, but the code never lets it take time away.
+
+00:01:02.900 --> 00:01:04.666
+Now something goes wrong.
+
+00:01:04.666 --> 00:01:07.315
+The student types, bus kharab ho gayi.
+
+00:01:07.315 --> 00:01:13.700
+The agent compares waiting with switching to a cab, picks one, and shows the new arrival time.
+
+00:01:14.500 --> 00:01:19.100
+A forgotten photo can be replaced, so it looks for shops near the centre.
+
+00:01:19.900 --> 00:01:21.772
+An original ID card can't.
+
+00:01:21.772 --> 00:01:25.100
+So it goes back only while there is enough time.
+
+00:01:25.900 --> 00:01:30.216
+From Nashik, the same exam would mean leaving in the middle of the night.
+
+00:01:30.216 --> 00:01:32.900
+So the agent decides to travel the day before.
+
+00:01:33.700 --> 00:01:38.200
+It builds a two day timeline, and lists places to stay near the centre.
+
+00:01:39.000 --> 00:01:42.812
+And if the address and the PIN code don't match, it says so.
+
+00:01:42.812 --> 00:01:46.000
+Here they are almost four hundred kilometres apart.
+
+00:01:46.800 --> 00:01:51.025
+It runs in the browser on free, open services, with no account.
+
+00:01:51.025 --> 00:01:56.966
+The planning is tested code, and if one service is down, the agent carries on without it.
+
+00:01:56.966 --> 00:02:00.400
+It doesn't see live traffic, so times are estimates.
+
+00:02:01.200 --> 00:02:03.341
+It is free and open source.
+
+00:02:03.341 --> 00:02:05.100
+Thank you for watching.
+

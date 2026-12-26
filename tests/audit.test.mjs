@@ -279,3 +279,9 @@ test('F7: a name under a venue without a PIN code is left out', () => {
   assert.equal(readAdmitCard('Venue: ABC School, Pune\nRavi Kumar').centre, 'ABC School, Pune');
   assert.equal(readAdmitCard('Venue: ABC School,\nMG Road, Pune').centre, 'ABC School, MG Road, Pune');
 });
+
+test('C1: good news plus something unknown is not "nothing changes"', () => {
+  for (const m of ['no traffic but petrol khatam', 'no traffic but car is not starting', 'not late but took the wrong bus', "I don't think the train is on time", 'hope the bus is on time']) assert.notEqual(readDisruption(m)?.kind, 'fine', m);
+  for (const m of ['bus is on time', 'no traffic, all good', 'I am not late', 'Everything is on time so far.']) assert.equal(readDisruption(m)?.kind, 'fine', m);
+  assert.equal(readMinutes('an hour or two late'), 120);
+});
