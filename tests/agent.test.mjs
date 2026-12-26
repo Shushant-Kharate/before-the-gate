@@ -150,7 +150,7 @@ test('model output is clamped: never later, never more than 45 minutes', () => {
   assert.equal(guardReview({ extra_minutes: 500 }).extra, 45);
   assert.equal(guardReview({ extra_minutes: 'lots' }).extra, 0);
   assert.equal(guardEvent({ kind: 'delete everything' }), null);
-  assert.equal(guardEvent({ kind: 'delay', minutes: 99999 }).minutes, null);
+  assert.equal(guardEvent({ kind: 'delay', minutes: 99999 }).minutes, 2880);
 });
 
 test('personal numbers are removed before text goes to the model', () => {
@@ -196,7 +196,7 @@ test('a station near the college is never mistaken for the college', async () =>
   const area = await checked(station, { other: station, pin: spot });
   assert.equal(area.state.check.status, 'area');
   assert.ok(area.plan.buffers.some((b) => b.label === 'Centre not pinpointed'));
-  assert.ok(sameName('Veermata Jijabai Technological Institute, Matunga', 'Veermata Jijabhai Technological Institute (VJTI), Mumbai'));
+  assert.ok(sameName('Veermata Jijabai Technological Institute, Matunga, Mumbai', 'Veermata Jijabhai Technological Institute (VJTI), Mumbai'));
   assert.ok(!sameName('ABC College, Vashi', 'XYZ College, Vashi'));
 });
 

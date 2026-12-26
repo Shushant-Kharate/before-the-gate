@@ -1,4 +1,4 @@
-import { ITEM_LABEL, MIN, MODES, at, decide, duration, istDate, istTime, readAdmitCard, readDisruption, replan, runAgent, timeline } from './agent.js';
+import { ITEM_LABEL, MIN, MODES, at, decide, duration, gather, istDate, istTime, readAdmitCard, readDisruption, replan, runAgent, timeline } from './agent.js';
 import { readWithModel, reviewPlan, tools } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +12,8 @@ const day = (t) => new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'nu
 const show = (id, ...kids) => { $(id).replaceChildren(...kids.flat().filter(Boolean)); $(id).hidden = false; };
 const omr = (on = true) => h('span', { className: `omr${on ? ' on' : ''}`, ariaHidden: 'true' });
 
-let run = 0, state, plan, steps = [], map;
+// `plan` is the real plan; `current` also carries any problems reported since. Exports always use `plan`.
+let run = 0, state, plan, current, history = [], steps = [], map;
 
 /* ---------- Form ---------- */
 
@@ -36,9 +37,10 @@ for (const b of document.querySelectorAll('[data-sample]')) {
 
 $('read-card').onclick = () => {
   const found = readAdmitCard($('card').value);
+  $('report').value = '';
   for (const [k, v] of Object.entries(found)) $(k).value = v;
-  const missing = ['centre', 'date', 'gate'].filter((k) => !found[k]).map((k) => ({ centre: 'the centre address', date: 'the exam date', gate: 'the gate closing time' }[k]));
-  $('card-msg').textContent = missing.length ? `Please fill in ${missing.join(' and ')} yourself. I could not find it.` : 'Filled. Please check each field against the card.';
+  const missing = ['centre', 'date', 'gate', 'report'].filter((k) => !found[k]).map((k) => ({ centre: 'the centre address', date: 'the exam date', gate: 'the gate closing time', report: 'the reporting time' }[k]));
+  $('card-msg').textContent = missing.length ? `Please fill in ${missing.join(', ')} yourself. I could not read that reliably. Check the rest against the card too.` : 'Filled. Please check each field against the card.';
 };
 
 $('form').onsubmit = (e) => { e.preventDefault(); start(); };
@@ -55,7 +57,7 @@ async function start(centreFixed) {
   if (problem) return;
 
   const mine = ++run;
-  steps = []; plan = null;
+  steps = []; plan = current = null; history = [];
   for (const id of ['board', 'pin', 'when', 'trouble', 'buffer', 'carry', 'take', 'empty']) $(id).hidden = true;
   $('log').hidden = false; $('steps').replaceChildren();
   $('go').disabled = true; $('go').textContent = 'Working on it';
@@ -64,6 +66,7 @@ async function start(centreFixed) {
     const result = await runAgent(input, tools, { onStep: (s) => mine === run && logStep(s) });
     if (mine !== run) return;
     ({ state, plan } = result);
+    current = plan;
     renderAll();
     if ($('ai').checked) review(mine);
   } catch (e) {
@@ -108,17 +111,18 @@ function logStep(s) {
 
 /* ---------- Plan ---------- */
 
-const STATUS = { ok: 'You have time in hand', tight: 'Tight: you would arrive after reporting time', miss: 'At this rate you would miss the gate' };
+const STATUS = { ok: 'You have time in hand', tight: 'Tight: little or no spare time left', miss: 'At this rate you would miss the gate' };
 
 function renderAll() { renderBoard(); renderPin(); renderWhen(); renderTrouble(); renderBuffer(); renderCarry(); renderTake(); }
 
 function renderBoard() {
-  $('board').className = `board is-${plan.status}`;
+  const doubt = state.check.status === 'conflict' && plan.status === 'ok';
+  $('board').className = `board is-${doubt ? 'tight' : plan.status}`;
   const now = plan.lateStart;
   show('board',
-    h('p', { className: 'label' }, plan.mode === 'night_before' ? (now ? 'Leave now, the day before' : 'Leave the day before') : now ? 'Leave now' : 'Leave home at'),
+    h('p', { className: 'label' }, plan.mode === 'night_before' ? (now ? 'Leave now' : `Leave on ${day(plan.leave)} at`) : now ? 'Leave now' : 'Leave home at'),
     h('p', { className: 'time' }, istTime(plan.leave)),
-    h('p', { className: 'status' }, `${day(plan.leave)}. ${STATUS[plan.status]}.`),
+    h('p', { className: 'status' }, `${day(plan.leave)}. ${doubt ? 'Only if the location below is right. Check it first' : STATUS[plan.status]}.`),
     h('p', { className: 'why' }, plan.reasons.join(' ')),
     plan.mode === 'same_day' && h('p', { className: 'why' }, plan.lastLeave > plan.leave
       ? `After ${istTime(plan.lastLeave)} you would probably not make it at all.` : 'Leave immediately and use the fastest transport you can get.'));
@@ -131,8 +135,9 @@ function renderPin() {
     h('h2', {}, check.status === 'chosen' ? 'Using the location you picked' : doubt ? 'Check this location before you trust the plan' : 'Location checked'),
     h('p', {}, check.status === 'conflict' && check.pinKm > 8
       ? `The address says one PIN code, but the place I found is about ${Math.round(check.pinKm)} km from it. One of the two is wrong. Compare with your admit card.`
-      : CHECK_TEXT[check.status] ?? ''),
-    h('p', { className: 'hint' }, centre.name));
+      : CHECK_TEXT[check.status] ?? 'Your buffers assume this is the right place.'),
+    h('p', { className: 'hint' }, `Centre: ${centre.name}`),
+    h('p', { className: 'hint' }, `Starting from: ${state.start.name}`));
   const others = check.candidates.filter((c) => c.lat !== centre.lat || c.lon !== centre.lon).filter((c) => c.km == null || c.km > 0.2);
   if (doubt && others.length) {
     box.append(h('div', { className: 'choices' }, others.map((c) => h('button', { type: 'button', onclick: () => start(c) }, `Use this one instead: ${c.name}`))));
@@ -172,6 +177,9 @@ function renderBuffer() {
     h('table', {}, h('tbody', {},
       row(`Travel by ${MODES[state.input.mode].label.toLowerCase()}`, state.input.travelMin ? 'Entered in the form.' : `Empty-road time of ${duration(state.route.driveMin)}, stretched for real conditions.`, state.input.travelMin ? 'Your number' : 'Estimate', plan.travel),
       ...plan.buffers.map((b) => row(b.label, b.why, SRC[b.source], b.min)))),
+    plan.localBuffers && h('h2', { className: 'gap' }, 'Exam morning, from your stay'),
+    plan.localBuffers && h('table', {}, h('tbody', {}, row('Short trip to the centre', 'For a stay within 3 km.', 'My assumption', 30), ...plan.localBuffers.map((b) => row(b.label, b.why, SRC[b.source], b.min)))),
+    !state.weather && h('p', { className: 'note' }, 'There is no forecast for exam morning yet. Run this again within two weeks of the exam.'),
     h('p', { className: 'note' }, 'I do not see live traffic or train running status.'));
 }
 
@@ -203,13 +211,19 @@ async function review(mine) {
     });
     if (mine !== run) return;
     let applied = '';
-    if (r.extra && !plan.replanned) {
+    if (r.extra && current === plan) {
       s.extra = r.extra; s.extraWhy = r.risk;
-      plan = decide(s);
-      renderBoard(); renderWhen(); renderBuffer();
+      plan = current = decide(s);
+      renderBoard(); renderWhen(); renderBuffer(); renderTake(); renderTrouble();
       applied = `I added ${r.extra} minutes. `;
     }
-    logStep({ tool: 'model', status: 'done', result: r, text: `${applied || (r.extra ? 'You had already started replanning, so I left the plan alone. ' : 'No extra time needed. ')}Main risk: ${r.risk} ${r.tip}` });
+    const text = `${applied || (r.extra ? 'You had already started replanning, so I left the plan alone. ' : 'No extra time needed. ')}Main risk: ${r.risk} ${r.tip}`;
+    logStep({ tool: 'model', status: 'done', result: r, text });
+    if (applied) { // the extra time can turn it into a day-before plan, which needs places to stay
+      const before = steps.length;
+      await gather(s, tools, (e) => mine === run && logStep(e));
+      if (mine === run && steps.length > before) renderWhen();
+    }
   } catch (e) {
     if (mine !== run) return;
     logStep({ tool: 'model', status: 'failed', error: e.status === 402 || e.status === 429 ? 'the free AI model allows one reply every 45 seconds' : 'no usable reply' });
@@ -218,64 +232,77 @@ async function review(mine) {
 
 /* ---------- Something went wrong ---------- */
 
+const isLive = () => Date.now() >= plan.leave - 120 * MIN && Date.now() < plan.gate;
+
 function renderTrouble() {
-  const realDay = istDate(Date.now()) === istDate(plan.leave) && Date.now() >= plan.leave;
-  const base = realDay ? Date.now() : plan.leave + Math.min(plan.travel / 2, 30) * MIN;
+  const live = isLive();
+  const base = live ? Date.now() : plan.leave + Math.min(plan.travel / 2, 30) * MIN;
+  const days = [];
+  for (let d = istDate(plan.leave); d <= istDate(plan.gate); d = istDate(at(d, '12:00') + 1440 * MIN)) days.push(d);
   const time = h('input', { type: 'time', id: 'now', value: istTime(base), required: true });
+  const date = h('select', { id: 'now-day' }, days.map((d) => h('option', { value: d, selected: d === istDate(base) }, d === istDate(plan.gate) ? 'Exam day' : day(at(d, '12:00')))));
   const text = h('input', { id: 'problem', required: true, maxLength: 200, autocomplete: 'off', placeholder: 'e.g. bus kharab ho gayi' });
   const out = h('div', { id: 'outcome', ariaLive: 'polite' });
-  const form = h('form', { onsubmit: (e) => { e.preventDefault(); handle(text.value, time.value, out); } },
+  const form = h('form', { className: live ? 'short' : '', onsubmit: (e) => { e.preventDefault(); handle(text.value, isLive() ? Date.now() : at(date.value, time.value), out); } },
     h('div', {}, h('label', { htmlFor: 'problem' }, 'What happened? English, Hindi or Hinglish'), text),
-    h('div', {}, h('label', { htmlFor: 'now' }, realDay ? 'Time now' : 'Pretend it is'), time),
+    !live && h('div', {}, h('label', { htmlFor: 'now-day' }, 'Pretend it is'), date),
+    !live && h('div', {}, h('label', { htmlFor: 'now' }, 'at'), time),
     h('button', {}, 'Replan'));
   const chip = (t) => h('button', { type: 'button', onclick: () => { text.value = t; form.requestSubmit(); } }, t);
   show('trouble', h('h2', {}, 'Something went wrong?'),
-    h('p', {}, realDay ? 'Tell the agent and it will compare your options.' : 'Rehearse it now. Pick a problem and see what the agent would tell you on the day.'),
+    h('p', {}, live ? 'Tell the agent and it will compare your options from right now.' : 'Rehearse it now. Pick a problem and see what the agent would tell you on the day. Your saved plan does not change.'),
     h('div', { className: 'chips' }, chip('Stuck in traffic, 25 min late'), chip('Bus kharab ho gayi'), chip('Photo bhool gaya'), chip('Forgot my ID card')), form, out);
 }
 
-async function handle(text, clock, out) {
+async function handle(text, now, out) {
   const mine = run;
-  // A night-before trip can run past midnight, so take the first match after departure.
-  let now = at(istDate(plan.leave), clock);
-  if (plan.mode === 'night_before' && now < plan.leave - 60 * MIN) now += 1440 * MIN;
-  out.replaceChildren(h('p', { className: 'outcome' }, 'Comparing your options…'));
+  const say = (t) => out.replaceChildren(h('p', { className: 'outcome' }, t));
+  if (now >= plan.gate) { say(`The gate closes at ${istTime(plan.gate)}. Pick an earlier time.`); return; }
+  if (current.lastEvent && now < current.lastEvent) { say(`Your last problem was at ${istTime(current.lastEvent)}. Pick a later time, or undo it first.`); addUndo(out); return; }
+  say('Comparing your options…');
   let event = readDisruption(text);
   if (!event && $('ai').checked) {
     logStep({ tool: 'model', why: 'My own rules did not understand that message, so I am asking the AI model what it means.', status: 'running' });
     try {
       event = await readWithModel(text);
       logStep({ tool: 'model', status: 'done', result: event, text: event ? `It means: ${event.kind.replace('_', ' ')}${event.minutes ? `, ${event.minutes} minutes` : ''}${event.item ? `, ${ITEM_LABEL[event.item]}` : ''}.` : 'It does not look like a travel problem.' });
-    } catch (e) { logStep({ tool: 'model', status: 'failed', error: 'busy or no usable reply' }); }
+    } catch { logStep({ tool: 'model', status: 'failed', error: 'busy or no usable reply' }); }
   }
   if (mine !== run) return;
-  if (!event) {
-    out.replaceChildren(h('p', { className: 'outcome' }, 'I did not understand that. Say what happened and how late you are, for example "train 40 min late" or "forgot my photo".'));
-    return;
-  }
-  const before = plan;
-  const r = await replan(state, plan, event, now, tools, logStep);
+  if (!event) { say('I did not understand that. Say what happened and how late you are, for example "train 40 min late" or "forgot my photo".'); addUndo(out); return; }
+  if (event.kind === 'fine') { say('Good. Nothing changes, keep going.'); addUndo(out); return; }
+  const r = await replan(state, current, event, now, tools, logStep);
   if (mine !== run) return;
-  plan = r.plan;
-  const spare = Math.abs(r.spare);
-  const head = r.overnight ? `${r.chosen.title}. Tomorrow's exam is not affected.`
-    : plan.status === 'miss' ? 'You would probably not reach before the gate closes' : r.chosen.title;
-  out.replaceChildren(h('div', { className: `outcome is-${plan.status}` },
-    h('h3', {}, head),
-    h('p', {}, r.overnight ? `You reach the area around ${istTime(r.chosen.eta)}. Tell your stay you will be late.`
-      : `Arrive around ${istTime(r.chosen.eta)}, ${r.spare >= 0 ? `${duration(spare)} before` : `${duration(spare)} after`} the gate closes.`),
-    plan.status === 'miss' && h('p', {}, `The quickest way left is: ${r.chosen.title.toLowerCase()}. Call the helpline number on your admit card now and keep going safely. Only the centre can decide, and I cannot promise they will let you in.`),
-    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Option'), h('th', {}, 'Arrive'))), h('tbody', {}, r.options.map((o) => h('tr', { className: o === r.chosen ? 'chosen' : '' },
-      h('td', {}, o.title, h('small', {}, [o === r.chosen && 'My pick.', o.detail, o.needs && `${o.needs}.`].filter(Boolean).join(' '))), h('td', {}, istTime(o.eta)))))),
-    h('p', { className: 'actions note' }, h('button', { type: 'button', onclick: () => { plan = before; out.replaceChildren(); renderBoardAfter(); } }, 'Undo this problem'))));
-  renderBoardAfter();
+  history.push(current);
+  current = r.plan;
+  renderOutcome(r, out);
+  renderNow();
 }
 
-function renderBoardAfter() {
-  if (!plan.replanned) { renderBoard(); return; }
-  $('board').className = `board is-${plan.status}`;
-  show('board', h('p', { className: 'label' }, 'New arrival time'), h('p', { className: 'time' }, istTime(plan.eta)),
-    h('p', { className: 'status' }, `${STATUS[plan.status]}.`), h('p', { className: 'why' }, `Gate closes at ${istTime(plan.gate)}. Each new problem you report adds to this one.`));
+function renderOutcome(r, out) {
+  const { status } = current, spare = duration(Math.abs(r.spare));
+  const head = status === 'miss' ? 'You would probably not make it before the gate closes' : r.overnight && status === 'ok' ? `${r.chosen.title}. The exam is not affected.` : r.chosen.title;
+  const arrive = r.overnight && status === 'ok' ? `You reach the area around ${istTime(r.chosen.eta)}. Tell your stay if you will be late.`
+    : `${r.chosen.id === 'bring' ? 'You and the item are both there' : 'Arrive'} around ${istTime(r.chosen.eta)}, ${spare} ${r.spare >= 0 ? 'before' : 'after'} the gate closes.`;
+  out.replaceChildren(h('div', { className: `outcome is-${status}` },
+    h('h3', {}, head), h('p', {}, arrive),
+    r.overnight && status === 'tight' && h('p', {}, 'That is too late for a normal night. Go straight to the centre and rest near it.'),
+    status === 'miss' && h('p', {}, `The quickest way left is: ${r.chosen.title.toLowerCase()}. Call the helpline number on your admit card now and keep going safely. Only the centre can decide, and I cannot promise they will let you in.`),
+    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Option'), h('th', {}, 'Ready at the gate'))), h('tbody', {}, r.options.map((o) => h('tr', { className: o === r.chosen ? 'chosen' : '' },
+      h('td', {}, o.title, h('small', {}, [o === r.chosen && 'My pick.', o.detail, o.needs && `${o.needs}.`].filter(Boolean).join(' '))), h('td', {}, istTime(o.eta))))))));
+  addUndo(out);
+}
+
+function addUndo(out) {
+  if (!history.length) return;
+  out.append(h('p', { className: 'actions note' }, h('button', { type: 'button', onclick: () => { current = history.pop(); out.replaceChildren(); addUndo(out); renderNow(); } }, 'Undo the last problem')));
+}
+
+function renderNow() {
+  if (current === plan) { renderBoard(); return; }
+  $('board').className = `board is-${current.status}`;
+  show('board', h('p', { className: 'label' }, isLive() ? 'New arrival time' : 'Rehearsal: new arrival time'), h('p', { className: 'time' }, istTime(current.eta)),
+    h('p', { className: 'status' }, `${STATUS[current.status]}.`), h('p', { className: 'why' }, `Gate closes at ${istTime(plan.gate)}. Each new problem you report adds to this one.`));
 }
 
 /* ---------- Take it with you ---------- */
@@ -304,5 +331,5 @@ function renderTake() {
     h('button', { type: 'button', onclick: async () => {
       try { await navigator.clipboard.writeText(message()); msg.textContent = 'Copied. Paste it to your family.'; } catch { msg.textContent = 'Your browser blocked copying.'; }
     } }, 'Copy plan for family'),
-    h('button', { type: 'button', onclick: () => print() }, 'Print')), msg);
+    h('button', { type: 'button', onclick: () => print() }, 'Print')), h('p', { className: 'note' }, 'These always use the original plan, not a rehearsal.'), msg);
 }

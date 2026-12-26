@@ -57,10 +57,10 @@
         <div><label for="exam">Exam</label>
           <select id="exam"><option value="other">Other exam</option><option value="neet">NEET UG</option><option value="cuet">CUET UG</option></select></div>
       </div>
-      <label for="known">Know the real travel time? <small>Minutes, optional. A train or bus timetable beats my estimate.</small></label>
+      <label for="known">Know the real door-to-door time? <small>Minutes, optional. Include getting to the stop and waiting.</small></label>
       <input id="known" type="number" min="5" max="2880" inputmode="numeric">
 
-      <label class="check"><input type="checkbox" id="ai" checked><span>Let an AI model review the plan. It gets times, distance and weather, never your name, address or admit card.</span></label>
+      <label class="check"><input type="checkbox" id="ai" checked><span>Let an AI model review the plan. It gets times, distance and weather. If I can't understand a problem you type later, it gets that message too, so leave names out.</span></label>
       <button class="primary" id="go">Plan my exam day</button>
       <p id="form-error" class="error" role="alert"></p>
     </form>
@@ -87,6 +87,7 @@
 
 <footer>
   <p>Travel times are estimates without live traffic or train status. Your admit card always wins over this page. Nothing here can guarantee you reach on time.</p>
+  <p>The places you type go to map search, route and weather services. Admit card text stays on this device.</p>
   <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Search by Nominatim and Photon, routes by OSRM, weather by <a href="https://open-meteo.com/">Open-Meteo</a>, AI text by Pollinations.</p>
 </footer>
 <script src="vendor/leaflet.js"></script>

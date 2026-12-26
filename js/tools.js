@@ -58,7 +58,7 @@ async function route({ from, to }) {
 }
 
 export function summariseWeather(hourly, date, until) {
-  const end = Number(until.slice(0, 2)), start = Math.max(0, end - 5);
+  const end = Number(until.slice(0, 2)), start = Math.max(0, Math.min(4, end - 5)); // from before dawn, when fog is worst
   const idx = hourly.time.map((t, i) => [t, i]).filter(([t]) => t.startsWith(date) && Number(t.slice(11, 13)) >= start && Number(t.slice(11, 13)) <= end).map(([, i]) => i);
   const pick = (k) => idx.map((i) => hourly[k]?.[i]).filter((v) => v != null);
   const rain = pick('precipitation_probability'), vis = pick('visibility'), temp = pick('temperature_2m');
@@ -121,18 +121,18 @@ export async function reviewPlan(facts) {
 
 export const scrub = (t) => t.replace(/\S+@\S+/g, '[email]').replace(/[\d\s-]{8,}/g, ' [number] ').slice(0, 300);
 
-const EVENT_KINDS = ['delay', 'breakdown', 'forgot', 'not_left', 'other'];
+const EVENT_KINDS = ['delay', 'breakdown', 'missed', 'lost', 'forgot', 'not_left', 'other'];
 export function guardEvent(r) {
   if (!EVENT_KINDS.includes(r?.kind) || r.kind === 'other') return null;
   const n = Math.round(Number(r.minutes));
   return {
-    kind: r.kind, minutes: r.minutes != null && n > 0 && n <= 600 ? n : null,
+    kind: r.kind, minutes: r.minutes != null && n > 0 ? Math.min(n, 2880) : null, road: Boolean(r.road),
     item: r.kind === 'forgot' ? (['id', 'photo', 'printout', 'pen'].includes(r.item) ? r.item : 'item') : null,
   };
 }
 
 export async function readWithModel(text) {
   return guardEvent(await askModel(
-    'A student travelling to an exam in India describes a problem, in any Indian language or English. Classify it. Reply with JSON only: {"kind": "delay" | "breakdown" | "forgot" | "not_left" | "other", "minutes": integer or null, "item": "id" | "photo" | "printout" | "pen" | "item" | null}. "minutes" is only a delay the student states. "not_left" means they have not started yet. Use "other" if it is not a travel or missing-item problem.',
+    'A student travelling to an exam in India describes a problem, in any Indian language or English. Classify it. Reply with JSON only: {"kind": "delay" | "breakdown" | "missed" | "lost" | "forgot" | "not_left" | "other", "minutes": integer or null, "road": true or false, "item": "id" | "photo" | "printout" | "pen" | "item" | null}. "minutes" is only a delay or waiting time the student states. "road" is true when the cause is traffic, rain or a blocked road. "missed" means they missed a train or bus. "lost" means they cannot find the centre or went to the wrong one. "not_left" means they have not started yet. Use "other" if it is not a travel or missing-item problem.',
     scrub(text)));
 }

@@ -27,7 +27,7 @@ There is no fixed script. After every tool result, `nextAction()` in [`js/agent.
 - The address isn't found, so it rewrites the query and tries again.
 - The first search returns a railway station instead of the college. The name doesn't match, so it doesn't trust it and takes the building found by the second search.
 - Fog in the forecast pushes departure before 04:30, so it switches to the day before and looks for places to stay.
-- You forgot a photo, which can be replaced, so it looks for shops near the centre. An ID can't be replaced, so it compares going back with having it brought to you.
+- You forgot a photo, which can be replaced, so it looks for shops near the centre. An ID can't be replaced, so it compares going back with having it brought to you, and checks that the helper would also arrive in time.
 
 | Tool | Service |
 |---|---|
@@ -53,6 +53,7 @@ There is no server, account or tracking. Admit card text is read in the browser 
 
 ## Limits
 
+- The day-before plan assumes a stay within 3 km of the centre and a 30 minute morning trip.
 - No live traffic and no train or bus status. Travel time is the empty-road time multiplied by an assumed factor, and those factors are my judgement, not measured data. If you know the real time, enter it.
 - Both map searches use OpenStreetMap data, so they can share a mistake.
 - Exam rules are included only for NEET UG and CUET UG, from 2026 documents. Your admit card has the final word.
