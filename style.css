@@ -43,8 +43,8 @@ button:disabled { opacity: .6; cursor: wait; }
 .error:empty, .hint:empty { display: none; }
 
 .answer { display: grid; gap: 16px; min-width: 0; }
-.empty { border: 2px dashed var(--rose-line); border-radius: 6px; padding: 40px 24px; text-align: center; color: var(--soft); }
-.empty p { max-width: 34ch; margin: 0 auto; }
+.answer > .empty { border: 2px dashed var(--rose-line); border-radius: 6px; padding: 40px 24px; text-align: center; color: var(--soft); }
+.answer > .empty p { max-width: 34ch; margin: 0 auto; }
 .sheet { height: 132px; max-width: 300px; margin: 0 auto 20px; background: radial-gradient(circle, transparent 8px, var(--rose-line) 8.5px 10px, transparent 10.5px) 0 0 / 30px 33px; }
 .block { background: var(--paper); border: 1px solid var(--rose-line); border-radius: 6px; padding: 18px 20px; min-width: 0; }
 
@@ -89,8 +89,9 @@ td small { display: block; }
 
 .trouble { border: 2px solid var(--ink); }
 .trouble .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-.trouble form { border: 0; padding: 0; display: grid; grid-template-columns: 1fr 140px 120px auto; gap: 10px; align-items: end; }
-.trouble form.short { grid-template-columns: 1fr auto; }
+.trouble form { border: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.trouble form > :first-child { grid-column: 1 / -1; }
+.trouble form.short { grid-template-columns: 1fr; }
 .trouble label { margin-top: 0; }
 .trouble form button { background: var(--ink); color: #fff; min-height: 46px; }
 .outcome { margin-top: 16px; border-top: 2px solid var(--rose-line); padding-top: 14px; }

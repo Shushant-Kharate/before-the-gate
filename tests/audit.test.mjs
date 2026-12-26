@@ -1,7 +1,7 @@
 // Every case here was found by an independent audit. Each one used to give a plan that was too hopeful.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN, at, decide, estimateTravel, istTime, newState, readAdmitCard, readDisruption, readMinutes, replan, sameName, timeline } from '../js/agent.js';
+import { MIN, at, decide, estimateTravel, istTime, newState, readAdmitCard, readDisruption, readMinutes, replan, sameName, timeline, withExtra } from '../js/agent.js';
 import { guardEvent, summariseWeather } from '../js/tools.js';
 
 const D = '2027-01-22', P = '2027-01-21';
@@ -171,4 +171,79 @@ test('S10: longer roads are never quicker, and early fog is seen', () => {
   }
   const time = Array.from({ length: 24 }, (_, h) => `${D}T${String(h).padStart(2, '0')}:00`);
   assert.equal(summariseWeather({ time, visibility: time.map((_, h) => (h < 8 ? 50 : 9000)), temperature_2m: time.map(() => 9) }, D, '13:30').minVisibility, 50);
+});
+
+/* ---------- Second audit ---------- */
+
+test('R1: a breakdown on the way home does not skip the way home', async () => {
+  const { s, plan } = make({ travelMin: 60 });
+  const t = plan.leave + 40 * MIN;
+  const back = await say(s, plan, 'forgot my id', t);
+  const trip = back.options.find((o) => o.id === 'back').trip;
+  const r = await say(s, { ...back.plan, trip, itemEta: 0 }, 'bus kharab ho gayi', t + 2 * MIN);
+  assert.equal(r.options[0].id, 'switch');
+  assert.equal((r.options[0].eta - t) / MIN, 2 + 15 + 38 + 60);
+});
+
+test('R2: good news in one half never hides bad news in the other', () => {
+  assert.equal(readDisruption('bus broke down, will not reach on time').kind, 'breakdown');
+  assert.equal(readDisruption('will not reach on time').kind, 'delay');
+  const r = readDisruption("didn't forget ID but bus is 40 min late");
+  assert.deepEqual([r.kind, r.minutes], ['delay', 40]);
+  assert.equal(readDisruption('train is on time').kind, 'fine');
+});
+
+test('R3: numbers in words', () => {
+  const cases = { 'five hours late': 300, 'paanch ghante late': 300, 'forty minutes late': 40, 'forty five minutes late': 45, 'two and a half hours late': 150, 'saadhe teen ghante late': 210, 'पांच घंटे लेट': 300, 'ten minutes late': 10, 'couple of hours late': 120 };
+  for (const [t, m] of Object.entries(cases)) assert.equal(readMinutes(t), m, t);
+  assert.deepEqual([readDisruption('train hours late').minutes, readDisruption('train hours late').guess], [120, true]);
+});
+
+test('R5: AI minutes never make departure later', () => {
+  for (let h = 0; h < 60; h++) for (const travelMin of [60, 130, 200, 260, 420, 700]) for (const extra of [5, 25, 45]) {
+    const { s, plan } = make({ now: at('2027-01-19', '20:30') + h * 60 * MIN, travelMin });
+    const next = withExtra(s, plan, extra, 'x');
+    assert.ok(!next || next.leave < plan.leave);
+    if (!next) assert.equal(s.extra, 0);
+  }
+});
+
+test('R6, R7: no auto is a delay, and a train is not rain', () => {
+  assert.equal(readDisruption('auto nahi mil raha').kind, 'delay');
+  assert.equal(readDisruption('admit card nahi mil raha').kind, 'forgot');
+  assert.equal(readDisruption('train 40 min late').road, false);
+  assert.equal(readDisruption('heavy rain, 40 min late').road, true);
+});
+
+test('R8: a name or phone number below the centre is left out', () => {
+  assert.equal(readAdmitCard('Exam Centre: ABC School, MG Road\nPune 411001\nRavi Kumar\n9876543210').centre, 'ABC School, MG Road, Pune 411001');
+  assert.equal(readAdmitCard('Exam Centre: ABC School, Pune\n9876543210').centre, 'ABC School, Pune');
+});
+
+test('R9, R10: arriving on the dot is tight, and a zone number is not a school number', async () => {
+  const { s, plan } = make({ travelMin: 60 });
+  const r = await say(s, plan, { kind: 'delay', minutes: plan.buffer, road: true }, plan.leave + MIN);
+  assert.equal(r.chosen.eta, plan.arriveBy);
+  assert.equal(r.plan.status, 'tight');
+  assert.ok(!sameName('Kendriya Vidyalaya No 1, Mumbai', 'Kendriya Vidyalaya No 3, Mumbai Zone 1, Mumbai'));
+});
+
+test('random chains: more delay never means earlier, and nothing arrives in the past', async () => {
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let i = 0; i < 1500; i++) {
+    const { s, plan } = make({ mode: ['car', 'bike', 'public'][rnd(3)], travelMin: 20 + rnd(500), gate: ['08:30', '13:30'][rnd(2)] });
+    let cur = plan, t = plan.leave - 60 * MIN + rnd(300) * MIN;
+    for (let k = 0; k < 3 && t < plan.gate; k++) {
+      const e = [{ kind: 'delay', minutes: 5 + rnd(120), road: rnd(2) === 0 }, { kind: 'forgot', item: ['id', 'photo'][rnd(2)] }, { kind: 'breakdown' }, { kind: 'missed' }, { kind: 'not_left' }, { kind: 'lost' }][rnd(6)];
+      const r = await say(s, cur, e, t);
+      assert.ok(r.chosen.eta >= t && Number.isFinite(r.chosen.eta), JSON.stringify([i, e]));
+      if (e.kind === 'delay') {
+        const more = await say(s, cur, { ...e, minutes: e.minutes + 30 }, t);
+        assert.ok(more.chosen.eta >= Math.min(r.chosen.eta, ...r.options.map((o) => o.eta)));
+      }
+      if (r.chosen.eta > plan.gate) assert.equal(r.plan.status, 'miss');
+      cur = r.plan; t += (1 + rnd(90)) * MIN;
+    }
+  }
 });

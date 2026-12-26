@@ -1,4 +1,4 @@
-import { ITEM_LABEL, MIN, MODES, at, decide, duration, gather, istDate, istTime, readAdmitCard, readDisruption, replan, runAgent, timeline } from './agent.js';
+import { ITEM_LABEL, MIN, MODES, at, duration, gather, istDate, istTime, readAdmitCard, readDisruption, replan, runAgent, timeline, withExtra } from './agent.js';
 import { readWithModel, reviewPlan, tools } from './tools.js';
 
 const $ = (id) => document.getElementById(id);
@@ -212,14 +212,16 @@ async function review(mine) {
     if (mine !== run) return;
     let applied = '';
     if (r.extra && current === plan) {
-      s.extra = r.extra; s.extraWhy = r.risk;
-      plan = current = decide(s);
-      renderBoard(); renderWhen(); renderBuffer(); renderTake(); renderTrouble();
-      applied = `I added ${r.extra} minutes. `;
+      const earlier = withExtra(s, plan, r.extra, r.risk);
+      if (earlier) {
+        plan = current = earlier;
+        renderBoard(); renderWhen(); renderBuffer(); renderTake(); renderTrouble();
+      }
+      applied = earlier ? `I added ${r.extra} minutes. ` : `It asked for ${r.extra} more minutes, but you should already leave as early as you can. `;
     }
     const text = `${applied || (r.extra ? 'You had already started replanning, so I left the plan alone. ' : 'No extra time needed. ')}Main risk: ${r.risk} ${r.tip}`;
     logStep({ tool: 'model', status: 'done', result: r, text });
-    if (applied) { // the extra time can turn it into a day-before plan, which needs places to stay
+    if (current === plan) { // the extra time can turn it into a day-before plan, which needs places to stay
       const before = steps.length;
       await gather(s, tools, (e) => mine === run && logStep(e));
       if (mine === run && steps.length > before) renderWhen();
@@ -254,7 +256,17 @@ function renderTrouble() {
     h('div', { className: 'chips' }, chip('Stuck in traffic, 25 min late'), chip('Bus kharab ho gayi'), chip('Photo bhool gaya'), chip('Forgot my ID card')), form, out);
 }
 
+// One problem at a time: a second one sent during a lookup would be overwritten by the first.
+let busy = false;
 async function handle(text, now, out) {
+  if (busy) return;
+  busy = true;
+  const buttons = [...$('trouble').querySelectorAll('button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  try { await answer(text, now, out); } finally { busy = false; buttons.forEach((b) => { b.disabled = false; }); }
+}
+
+async function answer(text, now, out) {
   const mine = run;
   const say = (t) => out.replaceChildren(h('p', { className: 'outcome' }, t));
   if (now >= plan.gate) { say(`The gate closes at ${istTime(plan.gate)}. Pick an earlier time.`); return; }

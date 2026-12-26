@@ -91,7 +91,7 @@ test('replan: forgotten photo uses the shop tool, forgotten ID goes back when th
   const f = fake();
   const { state, plan } = await runAgent(input, f.tools, { now });
   const mid = plan.leave + 10 * MIN;
-  const photo = await replan(state, plan, { kind: 'forgot', item: 'photo' }, mid, f.tools);
+  const photo = await replan(state, plan, { kind: 'forgot', item: 'photo' }, plan.leave + 20 * MIN, f.tools);
   assert.equal(photo.chosen.id, 'replace');
   assert.equal(names(f.calls).at(-1), 'places:stationery');
   const id = await replan(state, plan, { kind: 'forgot', item: 'id' }, mid, f.tools);

@@ -119,7 +119,7 @@ export function sameName(address, found) {
   if (!want.length) return false;
   // "No 1" and "No 2" are different schools, and so are two with the same name in different cities.
   const digits = (t) => t.match(/\d+/g) ?? [];
-  if (digits(name).some((d) => !digits(found).includes(d))) return false;
+  if (digits(name).some((d) => !digits(found.split(',')[0]).includes(d))) return false;
   const area = words(rest.join(' ').replace(/\d/g, ''));
   if (area.length && !area.some((w) => have.includes(w))) return false;
   const hits = want.filter((w) => have.some((h) => h === w || (w.length > 5 && h.slice(0, 5) === w.slice(0, 5)))).length;
@@ -244,6 +244,16 @@ export function decide(s) {
   };
 }
 
+// Add the reviewer's minutes, but only if the student ends up leaving earlier. Returns null when it would not help.
+export function withExtra(s, plan, minutes, why) {
+  const old = [s.extra, s.extraWhy];
+  Object.assign(s, { extra: minutes, extraWhy: why });
+  const next = decide(s);
+  if (next.leave < plan.leave) return next;
+  [s.extra, s.extraWhy] = old;
+  return null;
+}
+
 export const verdict = (eta, arriveBy, gate) => (eta > gate - 5 * MIN ? 'miss' : eta > arriveBy ? 'tight' : 'ok');
 export function duration(min) {
   const h = Math.floor(min / 60), m = Math.round(min % 60);
@@ -272,16 +282,17 @@ export function timeline(s, plan) {
 
 /* ---------- When something goes wrong ---------- */
 
-const FINE = /\b(not|isn'?t) (late|delayed|stuck)\b|\bno (traffic|delay|jam|problem)|(didn'?t|did not) forget|nahi bh(oo|u)l|\bon time\b|\ball good\b/i;
+const FINE = /\b(not|isn'?t) (late|delayed|stuck)\b|\bno (traffic|delay|jam|problem)|(didn'?t|did not) forget|nahi bh(oo|u)l|(?<!(not|n'?t|nahi)\b.{0,25})\bon time\b|\ball good\b/gi;
 const KIND = [
   ['lost', /\b(i am|i'?m|we are|got) lost\b|lost my way|wrong (exam )?(cent(re|er)|place|school|college|address|location)|(can'?t|cannot|can not|unable to|not able to) find (the |my )?(exam )?(cent(re|er)|school|college|gate|venue)|galat (cent|jagah|school|college)|ra(a)?sta bh(oo|u)l|रास्ता भूल|गलत (सेंटर|जगह|स्कूल|कॉलेज)/i],
   ['missed', /\bmiss(ed)? (my |the |our )?(train|bus|flight|metro|cab|local)|\b(train|bus|metro|local|gaa?di) (chh?(oo|u)t|nikal)|(ट्रेन|बस|गाड़ी|मेट्रो).{0,4}(छूट|निकल)/i],
+  ['delay', /\b(auto|cab|taxi|bus|rickshaw|ola|uber|train)\b.{0,12}\b(nahi|nhi|not)\b.{0,3}(mil|com|aa|avail|arriv)/i],
   ['forgot', /forg[eo]t|\blost my\b|bhool|bhul|kho g|left (my|the) .*(home|behind)|re?h ga?y|(nahi|nhi) mil|(can'?t|cannot) find my|भूल|खो ग|विसर|रह ग|नहीं मिल/i],
   ['not_left', /overslept|woke up|not left|haven'?t left|still (at )?home|abhi ghar|der se utha|घर पर|नींद/i],
   ['breakdown', /br(oke|eak|eaking|oken) ?-?down|\bbroke\b|puncture|flat tyre|kharab|accident|cancel|खराब|पंचर|रद्द|दुर्घटना/i],
-  ['delay', /\blate\b|\bdelay|\bstuck\b|\bjam\b|traffic|\bslow|\bder (ho|se)|lag (raha|rahe|jayega)|लेट|देर|जाम|ट्रैफिक/i],
+  ['delay', /\bnot\b.{0,20}\bon time\b|\blate\b|\bdelay|\bstuck\b|\bjam\b|traffic|\bslow|\bder (ho|se)|lag (raha|rahe|jayega)|लेट|देर|जाम|ट्रैफिक/i],
 ];
-const ON_ROAD = /traffic|\bjam\b|stuck|road|rain|flood|ट्रैफिक|जाम|बारिश/i;
+const ON_ROAD = /traffic|\bjam\b|stuck|\broad\b|\brain|flood|ट्रैफिक|जाम|बारिश/i;
 const ITEM = [
   ['id', /aadha?ar|\bid\b|id card|id proof|\bpan\b|passport|licen[cs]e|आधार|पहचान/i],
   ['photo', /photo|फोटो/i],
@@ -289,27 +300,37 @@ const ITEM = [
   ['pen', /\bpen\b|pencil|पेन/i],
 ];
 
-// Every duration in the text, spelled out or not. The longest one wins, to stay on the safe side.
+const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90,
+  ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, dus: 10, pandrah: 15, bees: 20, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50,
+  एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, पंद्रह: 15, बीस: 20, तीस: 30, चालीस: 40, पचास: 50 };
+const HOUR = String.raw`(?:h(?:ou)?rs?(?![a-z])|h(?![a-z])|ghant|घंट)`, MINUTE = String.raw`(?:m(?:in(?:ute)?s?)?(?![a-z])|मिनट|मिनिट)`;
+
+// Every duration in the text, in digits or words. The longest one wins, to stay on the safe side.
 export function readMinutes(text) {
-  const t = text.toLowerCase().replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/घण्ट/g, 'घंट');
-  const H = String.raw`(?:h(?:ou)?rs?\b|h(?![a-z])|ghant|घंट)`, M = String.raw`(?:m(?:in(?:ute)?s?)?\b|मिनट|मिनिट)`;
+  const word = Object.keys(NUMBER).join('|');
+  const t = text.toLowerCase().replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/घण्ट/g, 'घंट')
+    .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(twenty|thirty|forty|fifty)[ -](one|two|three|four|five|six|seven|eight|nine)(?![a-z])`, 'gu'), (_, a, b) => NUMBER[a] + NUMBER[b])
+    .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(${word})(?=\s*(?:and a half|${HOUR}|${MINUTE}))`, 'gu'), (w) => NUMBER[w])
+    .replace(/\ban? hour and a half/g, '1.5 hour').replace(/(\d+) (?:hours? )?and a half/g, '$1.5').replace(/\bcouple of(?= h)/g, '2')
+    .replace(/\b(?:half an? hour|half hour|aadh[ae] ghant\w*)|आध[ाे] घंट[ाे]/g, '30 min')
+    .replace(new RegExp(String.raw`(?:sa+dhe|साढ़े|साढ़े)\s*(\d+)`, 'g'), '$1.5').replace(/(?:dedh|डेढ़|डेढ़)/g, '1.5').replace(/(?:dhai|ढाई)/g, '2.5')
+    .replace(/\ban? (?=hour)/g, '1 ');
   const found = [];
-  const each = (re, f) => { for (const m of t.matchAll(new RegExp(re, 'g'))) found.push(f(m)); };
-  each(String.raw`(\d+):(\d{2})\s*${H}`, (m) => m[1] * 60 + Number(m[2]));
-  each(String.raw`(?<![\d:.])(\d+(?:\.\d+)?)\s*${H}[a-z\u0900-\u097F]*\s*(?:and\s*)?(?:(\d+)\s*(?:${M})?)?`, (m) => m[1] * 60 + Number(m[2] ?? 0));
-  each(String.raw`(\d+)\s*${M}`, (m) => Number(m[1]));
-  const words = [[30, 'half an?|half|aadh[ae]|आधा|आधे'], [90, 'one and a half|dedh|डेढ़|डेढ'], [150, 'dhai|ढाई'], [60, 'one|an|a|ek|एक'], [120, 'two|do|दो'], [180, 'three|teen|तीन'], [240, 'four|cha?ar|चार']];
-  for (const [min, w] of words) if (new RegExp(String.raw`(?:^|[\s,])(?:${w})\s*(?:hours?|hrs?|ghant|घंट)`).test(t)) found.push(min);
-  if (/\bhour and a half/.test(t)) found.push(90);
-  if (/half an hour|half hour/.test(t) && !/and a half/.test(t)) return Math.max(30, ...found.filter((x) => x !== 60 || /\b(1|one) h/.test(t)));
+  const each = (re, f) => { for (const m of t.matchAll(new RegExp(re, 'gu'))) found.push(f(m)); };
+  each(String.raw`(\d+):(\d{2})\s*${HOUR}`, (m) => m[1] * 60 + Number(m[2]));
+  each(String.raw`(?<![\d:.])(\d+(?:\.\d+)?)\s*${HOUR}[\p{L}\p{M}]*\s*(?:and\s*)?(?:(\d+)(?!\.|:)\s*(?:${MINUTE})?)?`, (m) => m[1] * 60 + Number(m[2] ?? 0));
+  each(String.raw`(\d+)\s*${MINUTE}`, (m) => Number(m[1]));
   return found.length ? Math.round(Math.max(...found)) || null : null;
 }
 
 export function readDisruption(text) {
-  if (FINE.test(text)) return { kind: 'fine', minutes: null, item: null };
-  const kind = KIND.find(([, re]) => re.test(text))?.[0];
-  if (!kind) return null;
-  return { kind, minutes: readMinutes(text), road: ON_ROAD.test(text), item: kind === 'forgot' ? ITEM.find(([, re]) => re.test(text))?.[0] ?? 'item' : null };
+  // Take out the "not late", "didn't forget" parts first: whatever is left may still be a problem.
+  const rest = text.replace(FINE, ' ');
+  const match = KIND.find(([kind, re]) => re.test(rest) && !(kind === 'forgot' && /(nahi|nhi) mil|नहीं मिल/i.test(rest) && !ITEM.some(([, item]) => item.test(rest))));
+  if (!match) return rest !== text ? { kind: 'fine', minutes: null, item: null } : null;
+  const [kind] = match, minutes = readMinutes(rest);
+  const vague = minutes == null && /\bhours\b|ghante|घंटे|घण्टे/i.test(rest); // "hours late"
+  return { kind, minutes: vague ? 120 : minutes, guess: vague, road: ON_ROAD.test(rest), item: kind === 'forgot' ? ITEM.find(([, re]) => re.test(rest))?.[0] ?? 'item' : null };
 }
 
 export const ITEM_LABEL = { id: 'original photo ID', photo: 'photograph', printout: 'printout', pen: 'pen', item: 'item' };
@@ -317,17 +338,18 @@ const REPLACEABLE = ['photo', 'printout', 'pen'];
 
 /* The journey is tracked on its own, so lateness is never mistaken for distance:
    done = share of the road covered at `asOf`; waitV = standstill tied to the vehicle; waitR = standstill on the road itself;
+   ret = travel back home before starting again;
    tail = time needed at the far end. All in minutes except the two clock times. */
-const newTrip = (leg, start, base, carBase, vehicle) => ({ leg, start, asOf: start, done: 0, base, carBase, vehicle, waitV: 0, waitR: 0, tail: 0 });
+const newTrip = (leg, start, base, carBase, vehicle) => ({ leg, start, asOf: start, done: 0, base, carBase, vehicle, waitV: 0, waitR: 0, ret: 0, tail: 0 });
 
 export function moveTrip(trip, now) {
   if (now <= trip.asOf) return { ...trip };
   let gone = (now - trip.asOf) / MIN;
   const spend = (amount) => { const used = Math.min(amount, gone); gone -= used; return amount - used; };
-  const waitV = spend(trip.waitV), waitR = spend(trip.waitR), toGo = spend((1 - trip.done) * trip.base), tail = spend(trip.tail);
-  return { ...trip, asOf: now, waitV, waitR, tail, done: 1 - toGo / trip.base };
+  const waitV = spend(trip.waitV), waitR = spend(trip.waitR), ret = spend(trip.ret), toGo = spend((1 - trip.done) * trip.base), tail = spend(trip.tail);
+  return { ...trip, asOf: now, waitV, waitR, ret, tail, done: 1 - toGo / trip.base };
 }
-export const tripEta = (t) => t.asOf + (t.waitV + t.waitR + (1 - t.done) * t.base + t.tail) * MIN;
+export const tripEta = (t) => t.asOf + (t.waitV + t.waitR + t.ret + (1 - t.done) * t.base + t.tail) * MIN;
 
 const FIND_CAB = 15, BUY = 20;
 
@@ -341,14 +363,14 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
   const overnight = plan.mode === 'night_before' && trip.leg === 'main';
   const left = now > trip.start;
   const judge = (eta) => {
-    const v = verdict(eta, plan.arriveBy, s.gate);
+    const v = verdict(eta, plan.arriveBy - 10 * MIN, s.gate); // under 10 minutes spare is not "time in hand"
     return overnight && v === 'ok' && eta > plan.localLeave - SLEEP * MIN ? 'tight' : v;
   };
   const options = [];
   // `itemEta` is when a forgotten item reaches the gate with someone else. The student needs both.
   const opt = (id, title, next, detail, { needs = '', itemEta = plan.itemEta ?? 0, unsure = false } = {}) => {
     const eta = Math.max(tripEta(next), itemEta), status = judge(eta);
-    options.push({ id, title, eta, trip: next, itemEta, detail, needs, status: unsure && status === 'ok' ? 'tight' : status });
+    options.push({ id, title, eta, trip: next, itemEta, detail, needs, unsure, status: unsure && status === 'ok' ? 'tight' : status });
   };
   const cab = (t) => ({ ...t, base: t.carBase, vehicle: 'car', waitV: FIND_CAB });
   let pick = (list) => list.find((o) => o.status === 'ok') || [...list].sort((a, b) => a.eta - b.eta)[0];
@@ -356,12 +378,12 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
   if (event.kind === 'forgot') {
     if (event.minutes) trip = { ...trip, waitR: trip.waitR + event.minutes };
     const name = ITEM_LABEL[event.item] ?? 'item';
-    const home = overnight || trip.leg === 'main' ? trip.done * trip.base : plan.travel + trip.done * trip.base; // minutes back home
+    const home = trip.ret + trip.done * trip.base + (trip.leg === 'local' ? plan.travel : 0); // minutes back home
     if (trip.leg === 'main' && !left) opt('pack', `Pack the ${name} before you leave`, trip, 'You are still at your starting place.');
     else {
       if (trip.leg === 'local') {
         opt('stay', left ? `If the ${name} is at your stay, go back there for it` : `If the ${name} is at your stay, pack it now`,
-          left ? { ...trip, done: 0, waitV: trip.waitV + trip.done * trip.base } : trip, 'If it is at home, look at the other options.');
+          left ? { ...trip, done: 0, ret: trip.ret + trip.done * trip.base } : trip, 'If it is at home, look at the other options.');
       }
       if (REPLACEABLE.includes(event.item)) {
         const action = { tool: 'places', args: { place: s.centre, kind: 'stationery' }, why: `A ${name} can be replaced, so I am looking for shops near the centre.` };
@@ -373,21 +395,22 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
         opt('replace', `Carry on and get a new ${name} near the centre`, { ...trip, tail: trip.tail + BUY },
           first ? `Closest on the map: ${first.name}, ${first.metres} m from the centre. It may not be open yet.` : 'I found no shop on the map there, so this is a gamble. Ask at any shop on the way.', { unsure: !first });
       }
-      opt('back', 'Go back home for it', { ...trip, leg: 'main', start: now, asOf: now, done: 0, base: trip.leg === 'main' ? trip.base : plan.travel, carBase: plan.carTravel, waitV: trip.waitV + home },
+      opt('back', 'Go back home for it', { ...trip, leg: 'main', start: now, asOf: now, done: 0, base: trip.leg === 'main' ? trip.base : plan.travel, carBase: plan.carTravel, ret: home },
         `About ${duration(home)} back, then the whole trip again.`);
       const helper = now + (10 + plan.carTravel) * MIN;
       opt('bring', 'Keep going and have someone bring it', trip, `Call home now. By road it would reach the centre around ${istTime(helper)}, if they leave within 10 minutes.`, { needs: 'Depends on another person', itemEta: Math.max(helper, plan.itemEta ?? 0) });
     }
     const base = pick;
     // Prefer what the student controls: going back beats waiting for a helper while it leaves half an hour at the gate.
-    pick = (list) => list.find((o) => o.id !== 'bring' && o.status === 'ok') || list.find((o) => o.id === 'back' && o.eta <= s.gate - 30 * MIN && !overnight) || base(list);
+    pick = (list) => list.find((o) => o.id !== 'bring' && o.status === 'ok') 
+      || (!overnight && list.filter((o) => ['back', 'replace'].includes(o.id) && !o.unsure && o.eta <= s.gate - 30 * MIN).sort((a, b) => a.eta - b.eta)[0]) || base(list);
   } else if (event.kind === 'breakdown' || event.kind === 'missed') {
     const missed = event.kind === 'missed', wait = event.minutes ?? (missed ? 60 : 45);
     opt('switch', missed ? 'Take a cab or auto instead' : 'Leave the vehicle and take a cab or auto', cab(trip), 'Allows 15 minutes to find one.');
     opt('wait', missed ? 'Wait for the next one' : 'Wait for it to be fixed or replaced', { ...trip, waitV: trip.waitV + wait }, event.minutes ? '' : `Assumes ${wait} minutes, which is a guess.`);
   } else if (event.kind === 'not_left') {
     const start = Math.max(now + (event.minutes ?? 10) * MIN, left ? 0 : trip.start);
-    const fresh = { ...trip, start, asOf: start, done: 0 };
+    const fresh = { ...trip, start, asOf: start, done: 0, ret: 0 };
     opt('continue', `Leave by ${istTime(start)}, same way as planned`, fresh, 'Do not wait for anything that can be skipped.');
     if (trip.vehicle !== 'car') opt('switch', 'Leave by cab or auto', { ...cab(fresh), asOf: start }, 'Allows 15 minutes to find one.');
   } else {
@@ -395,7 +418,7 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
     const road = lost || event.road || trip.vehicle !== 'public';
     const slow = { ...trip, [road ? 'waitR' : 'waitV']: trip[road ? 'waitR' : 'waitV'] + minutes };
     opt('continue', lost ? 'Stop, confirm the address by phone, then go' : 'Stay on your current route', slow,
-      event.minutes == null ? `You gave no number, so I assumed ${minutes} minutes.` : 'No change needed on your side.');
+      event.minutes == null || event.guess ? `You gave no exact number, so I assumed ${duration(minutes)}.` : 'No change needed on your side.');
     if (trip.vehicle === 'public') opt('switch', 'Change to a cab or auto', cab(slow), road ? 'Allows 15 minutes to find one. It would sit in the same traffic.' : 'Allows 15 minutes to find one.');
   }
 
@@ -448,7 +471,14 @@ export function readAdmitCard(text) {
   const centre = /^[ \t]*(?:(?:name|address) (?:and address )?of )?(?:the )?(?:(?:exam\w*|test) )?(?:centre|center|venue)(?: name)?(?: (?:and|&) address| address)?[ \t]*[:\-][ \t]*\n?([^\n]+(?:\n(?![^\n:]{2,30}:)[^\n]+){0,2})/gim;
   for (const m of text.matchAll(centre)) {
     if (new RegExp(`^\\s*${TIME}\\s*$`, 'i').test(m[1].split('\n')[0]) || !/[a-z]{3}/i.test(m[1])) continue;
-    out.centre = m[1].replace(/\s*\n\s*/g, ', ').replace(/,\s*,/g, ',').trim();
+    const keep = [];
+    for (const line of m[1].split('\n').map((l) => l.trim()).filter(Boolean)) {
+      if (/\d{10}|@|\b(candidate|name|roll|phone|mobile|father|mother|sign\w*|photo\w*)\b/i.test(line)) break;
+      keep.push(line);
+      if (pinOf(line)) break; // the PIN code ends an address
+    }
+    if (!keep.length) continue;
+    out.centre = keep.join(', ').replace(/,\s*,/g, ',');
     break;
   }
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
