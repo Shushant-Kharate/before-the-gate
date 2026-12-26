@@ -4,6 +4,8 @@ An AI agent that gets students to their exam before the gate closes.
 
 **Live:** https://shushant-kharate.github.io/before-the-gate/
 
+**Demo video (2 minutes):** https://shushant-kharate.github.io/before-the-gate/demo/
+
 Built for AI Agent Hackathon 2026 (Cosmicraft Labs), open innovation track.
 
 ## The problem

@@ -211,7 +211,7 @@ async function review(mine) {
     });
     if (mine !== run) return;
     let applied = '';
-    if (r.extra && current === plan) {
+    if (r.extra && current === plan && busy !== run) { // never redraw under a problem being worked on
       const earlier = withExtra(s, plan, r.extra, r.risk);
       if (earlier) {
         plan = current = earlier;
@@ -257,13 +257,13 @@ function renderTrouble() {
 }
 
 // One problem at a time: a second one sent during a lookup would be overwritten by the first.
-let busy = false;
+let busy = 0; // the run it belongs to, so a new plan is never locked by an old lookup
 async function handle(text, now, out) {
-  if (busy) return;
-  busy = true;
+  if (busy === run) return;
+  const mine = busy = run;
   const buttons = [...$('trouble').querySelectorAll('button')];
   buttons.forEach((b) => { b.disabled = true; });
-  try { await answer(text, now, out); } finally { busy = false; buttons.forEach((b) => { b.disabled = false; }); }
+  try { await answer(text, now, out); } finally { if (busy === mine) busy = 0; buttons.forEach((b) => { b.disabled = false; }); }
 }
 
 async function answer(text, now, out) {
@@ -283,6 +283,7 @@ async function answer(text, now, out) {
   if (mine !== run) return;
   if (!event) { say('I did not understand that. Say what happened and how late you are, for example "train 40 min late" or "forgot my photo".'); addUndo(out); return; }
   if (event.kind === 'fine') { say('Good. Nothing changes, keep going.'); addUndo(out); return; }
+  if (event.unclear) { say('How long is the delay? Write it in digits, for example "40 min late" or "2 hours late".'); addUndo(out); return; }
   const r = await replan(state, current, event, now, tools, logStep);
   if (mine !== run) return;
   history.push(current);
@@ -298,6 +299,7 @@ function renderOutcome(r, out) {
     : `${r.chosen.id === 'bring' ? 'You and the item are both there' : 'Arrive'} around ${istTime(r.chosen.eta)}, ${spare} ${r.spare >= 0 ? 'before' : 'after'} the gate closes.`;
   out.replaceChildren(h('div', { className: `outcome is-${status}` },
     h('h3', {}, head), h('p', {}, arrive),
+    r.event.also && h('p', {}, 'You mentioned a second problem too. Report that one separately so I can add it.'),
     r.overnight && status === 'tight' && h('p', {}, 'That is too late for a normal night. Go straight to the centre and rest near it.'),
     status === 'miss' && h('p', {}, `The quickest way left is: ${r.chosen.title.toLowerCase()}. Call the helpline number on your admit card now and keep going safely. Only the centre can decide, and I cannot promise they will let you in.`),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Option'), h('th', {}, 'Ready at the gate'))), h('tbody', {}, r.options.map((o) => h('tr', { className: o === r.chosen ? 'chosen' : '' },

@@ -282,15 +282,16 @@ export function timeline(s, plan) {
 
 /* ---------- When something goes wrong ---------- */
 
-const FINE = /\b(not|isn'?t) (late|delayed|stuck)\b|\bno (traffic|delay|jam|problem)|(didn'?t|did not) forget|nahi bh(oo|u)l|(?<!(not|n'?t|nahi)\b.{0,25})\bon time\b|\ball good\b/gi;
+const FINE = /\b(not|isn'?t) (late|delayed|stuck)\b|\bno (traffic|delay|jam|problem)|(didn'?t|did not) forget|nahi bh(oo|u)l|\b(is|are|am|i'?m|running|still) on time\b|\ball good\b/gi;
 const KIND = [
   ['lost', /\b(i am|i'?m|we are|got) lost\b|lost my way|wrong (exam )?(cent(re|er)|place|school|college|address|location)|(can'?t|cannot|can not|unable to|not able to) find (the |my )?(exam )?(cent(re|er)|school|college|gate|venue)|galat (cent|jagah|school|college)|ra(a)?sta bh(oo|u)l|रास्ता भूल|गलत (सेंटर|जगह|स्कूल|कॉलेज)/i],
   ['missed', /\bmiss(ed)? (my |the |our )?(train|bus|flight|metro|cab|local)|\b(train|bus|metro|local|gaa?di) (chh?(oo|u)t|nikal)|(ट्रेन|बस|गाड़ी|मेट्रो).{0,4}(छूट|निकल)/i],
+  ['forgot', /forg[eo]t|\blost my\b|bhool|bhul|kho g|left (my|the) .*(home|behind)|re?h ga?y|(can'?t|cannot) find my|भूल|खो ग|विसर|रह ग/i],
   ['delay', /\b(auto|cab|taxi|bus|rickshaw|ola|uber|train)\b.{0,12}\b(nahi|nhi|not)\b.{0,3}(mil|com|aa|avail|arriv)/i],
-  ['forgot', /forg[eo]t|\blost my\b|bhool|bhul|kho g|left (my|the) .*(home|behind)|re?h ga?y|(nahi|nhi) mil|(can'?t|cannot) find my|भूल|खो ग|विसर|रह ग|नहीं मिल/i],
+  ['forgot', /(nahi|nhi) mil|नहीं मिल/i],
   ['not_left', /overslept|woke up|not left|haven'?t left|still (at )?home|abhi ghar|der se utha|घर पर|नींद/i],
   ['breakdown', /br(oke|eak|eaking|oken) ?-?down|\bbroke\b|puncture|flat tyre|kharab|accident|cancel|खराब|पंचर|रद्द|दुर्घटना/i],
-  ['delay', /\bnot\b.{0,20}\bon time\b|\blate\b|\bdelay|\bstuck\b|\bjam\b|traffic|\bslow|\bder (ho|se)|lag (raha|rahe|jayega)|लेट|देर|जाम|ट्रैफिक/i],
+  ['delay', /\bon time\b|\blate\b|\bdelay|\bstuck\b|\bjam\b|traffic|\bslow|\bder (ho|se)|lag (raha|rahe|jayega)|लेट|देर|जाम|ट्रैफिक/i],
 ];
 const ON_ROAD = /traffic|\bjam\b|stuck|\broad\b|\brain|flood|ट्रैफिक|जाम|बारिश/i;
 const ITEM = [
@@ -300,7 +301,7 @@ const ITEM = [
   ['pen', /\bpen\b|pencil|पेन/i],
 ];
 
-const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90,
+const NUMBER = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, thirteen: 13, fourteen: 14, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
   ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, dus: 10, pandrah: 15, bees: 20, tees: 30, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50,
   एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, पंद्रह: 15, बीस: 20, तीस: 30, चालीस: 40, पचास: 50 };
 const HOUR = String.raw`(?:h(?:ou)?rs?(?![a-z])|h(?![a-z])|ghant|घंट)`, MINUTE = String.raw`(?:m(?:in(?:ute)?s?)?(?![a-z])|मिनट|मिनिट)`;
@@ -309,17 +310,19 @@ const HOUR = String.raw`(?:h(?:ou)?rs?(?![a-z])|h(?![a-z])|ghant|घंट)`, MI
 export function readMinutes(text) {
   const word = Object.keys(NUMBER).join('|');
   const t = text.toLowerCase().replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).replace(/घण्ट/g, 'घंट')
-    .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(twenty|thirty|forty|fifty)[ -](one|two|three|four|five|six|seven|eight|nine)(?![a-z])`, 'gu'), (_, a, b) => NUMBER[a] + NUMBER[b])
-    .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(${word})(?=\s*(?:and a half|${HOUR}|${MINUTE}))`, 'gu'), (w) => NUMBER[w])
-    .replace(/\ban? hour and a half/g, '1.5 hour').replace(/(\d+) (?:hours? )?and a half/g, '$1.5').replace(/\bcouple of(?= h)/g, '2')
+    .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[ -](one|two|three|four|five|six|seven|eight|nine)(?![a-z])`, 'gu'), (_, a, b) => NUMBER[a] + NUMBER[b])
+    .replace(new RegExp(String.raw`(?<![\p{L}\p{M}])(${word})(?=\s*(?:and (?:a )?half|${HOUR}|${MINUTE}))`, 'gu'), (w) => NUMBER[w])
+    .replace(/\ban? hour and a half/g, '1.5 hour').replace(/(\d+) (?:hours? )?and (?:a )?half/g, '$1.5').replace(/\bcouple of(?= h)/g, '2')
     .replace(/\b(?:half an? hour|half hour|aadh[ae] ghant\w*)|आध[ाे] घंट[ाे]/g, '30 min')
-    .replace(new RegExp(String.raw`(?:sa+dhe|साढ़े|साढ़े)\s*(\d+)`, 'g'), '$1.5').replace(/(?:dedh|डेढ़|डेढ़)/g, '1.5').replace(/(?:dhai|ढाई)/g, '2.5')
+    .replace(new RegExp(String.raw`(?:sa+d?dh?e|साढ़े|साढ़े)\s*(\d+)`, 'g'), '$1.5').replace(/(?:dedh|डेढ़|डेढ़)/g, '1.5').replace(/(?:dhai|ढाई)/g, '2.5')
     .replace(/\ban? (?=hour)/g, '1 ');
+  if (/hundred|\bsau\b|सौ/.test(t)) return null; // not worth guessing
   const found = [];
   const each = (re, f) => { for (const m of t.matchAll(new RegExp(re, 'gu'))) found.push(f(m)); };
   each(String.raw`(\d+):(\d{2})\s*${HOUR}`, (m) => m[1] * 60 + Number(m[2]));
   each(String.raw`(?<![\d:.])(\d+(?:\.\d+)?)\s*${HOUR}[\p{L}\p{M}]*\s*(?:and\s*)?(?:(\d+)(?!\.|:)\s*(?:${MINUTE})?)?`, (m) => m[1] * 60 + Number(m[2] ?? 0));
   each(String.raw`(\d+)\s*${MINUTE}`, (m) => Number(m[1]));
+  each(String.raw`(?<![\d:.])(\d{1,3})\s*late\b|\blate (?:by )?(\d{1,3})(?![\d:.])(?!\s*(?:${HOUR}|${MINUTE}))`, (m) => Number(m[1] ?? m[2]));
   return found.length ? Math.round(Math.max(...found)) || null : null;
 }
 
@@ -329,8 +332,10 @@ export function readDisruption(text) {
   const match = KIND.find(([kind, re]) => re.test(rest) && !(kind === 'forgot' && /(nahi|nhi) mil|नहीं मिल/i.test(rest) && !ITEM.some(([, item]) => item.test(rest))));
   if (!match) return rest !== text ? { kind: 'fine', minutes: null, item: null } : null;
   const [kind] = match, minutes = readMinutes(rest);
-  const vague = minutes == null && /\bhours\b|ghante|घंटे|घण्टे/i.test(rest); // "hours late"
-  return { kind, minutes: vague ? 120 : minutes, guess: vague, road: ON_ROAD.test(rest), item: kind === 'forgot' ? ITEM.find(([, re]) => re.test(rest))?.[0] ?? 'item' : null };
+  // An amount is mentioned but not understood: ask, never guess.
+  const unclear = minutes == null && /[\d०-९]|hour|\bhrs?\b|minute|\bmins?\b|ghant|घंट|घण्ट|मिनट|मिनिट/i.test(rest.replace(/\b(no|number|gate|platform|nh)[ -]?\d+/gi, ''));
+  const also = kind === 'forgot' && minutes == null && KIND.some(([k, re]) => ['breakdown', 'missed', 'delay'].includes(k) && re.test(rest));
+  return { kind, minutes, unclear, also, road: ON_ROAD.test(rest), item: kind === 'forgot' ? ITEM.find(([, re]) => re.test(rest))?.[0] ?? 'item' : null };
 }
 
 export const ITEM_LABEL = { id: 'original photo ID', photo: 'photograph', printout: 'printout', pen: 'pen', item: 'item' };
@@ -368,7 +373,7 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
   };
   const options = [];
   // `itemEta` is when a forgotten item reaches the gate with someone else. The student needs both.
-  const opt = (id, title, next, detail, { needs = '', itemEta = plan.itemEta ?? 0, unsure = false } = {}) => {
+  const opt = (id, title, next, detail, { needs = '', itemEta = plan.itemEta ?? 0, unsure = Boolean(next.unsure) } = {}) => {
     const eta = Math.max(tripEta(next), itemEta), status = judge(eta);
     options.push({ id, title, eta, trip: next, itemEta, detail, needs, unsure, status: unsure && status === 'ok' ? 'tight' : status });
   };
@@ -392,10 +397,10 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
         try { shops = await tools.places(action.args); onStep({ ...action, status: 'done', result: shops }); }
         catch (e) { onStep({ ...action, status: 'failed', error: e.message }); }
         const first = shops?.[0];
-        opt('replace', `Carry on and get a new ${name} near the centre`, { ...trip, tail: trip.tail + BUY },
-          first ? `Closest on the map: ${first.name}, ${first.metres} m from the centre. It may not be open yet.` : 'I found no shop on the map there, so this is a gamble. Ask at any shop on the way.', { unsure: !first });
+        opt('replace', `Carry on and get a new ${name} near the centre`, { ...trip, tail: trip.tail + BUY, unsure: trip.unsure || !shops?.length },
+          first ? `Closest on the map: ${first.name}, ${first.metres} m from the centre. It may not be open yet.` : 'I found no shop on the map there, so this is a gamble. Ask at any shop on the way.');
       }
-      opt('back', 'Go back home for it', { ...trip, leg: 'main', start: now, asOf: now, done: 0, base: trip.leg === 'main' ? trip.base : plan.travel, carBase: plan.carTravel, ret: home },
+      opt('back', 'Go back home for it', { ...trip, leg: 'main', unsure: false, start: now, asOf: now, done: 0, base: trip.leg === 'main' ? trip.base : plan.travel, carBase: plan.carTravel, ret: home },
         `About ${duration(home)} back, then the whole trip again.`);
       const helper = now + (10 + plan.carTravel) * MIN;
       opt('bring', 'Keep going and have someone bring it', trip, `Call home now. By road it would reach the centre around ${istTime(helper)}, if they leave within 10 minutes.`, { needs: 'Depends on another person', itemEta: Math.max(helper, plan.itemEta ?? 0) });
@@ -418,7 +423,7 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
     const road = lost || event.road || trip.vehicle !== 'public';
     const slow = { ...trip, [road ? 'waitR' : 'waitV']: trip[road ? 'waitR' : 'waitV'] + minutes };
     opt('continue', lost ? 'Stop, confirm the address by phone, then go' : 'Stay on your current route', slow,
-      event.minutes == null || event.guess ? `You gave no exact number, so I assumed ${duration(minutes)}.` : 'No change needed on your side.');
+      event.minutes == null ? `You gave no number, so I assumed ${duration(minutes)}.` : 'No change needed on your side.');
     if (trip.vehicle === 'public') opt('switch', 'Change to a cab or auto', cab(slow), road ? 'Allows 15 minutes to find one. It would sit in the same traffic.' : 'Allows 15 minutes to find one.');
   }
 
@@ -474,11 +479,13 @@ export function readAdmitCard(text) {
     const keep = [];
     for (const line of m[1].split('\n').map((l) => l.trim()).filter(Boolean)) {
       if (/\d{10}|@|\b(candidate|name|roll|phone|mobile|father|mother|sign\w*|photo\w*)\b/i.test(line)) break;
+      // Without a comma, a number or an address word, the next line may be somebody's name.
+      if (keep.length && !keep.at(-1).endsWith(',') && !/[\d,]|road|street|marg|nagar|sector|colony|dist|near|opp|campus|city/i.test(line)) break;
       keep.push(line);
       if (pinOf(line)) break; // the PIN code ends an address
     }
     if (!keep.length) continue;
-    out.centre = keep.join(', ').replace(/,\s*,/g, ',');
+    out.centre = keep.join(', ').replace(/,\s*,/g, ',').replace(/,\s*$/, '');
     break;
   }
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v));

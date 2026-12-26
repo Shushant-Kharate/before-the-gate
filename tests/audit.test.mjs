@@ -196,7 +196,6 @@ test('R2: good news in one half never hides bad news in the other', () => {
 test('R3: numbers in words', () => {
   const cases = { 'five hours late': 300, 'paanch ghante late': 300, 'forty minutes late': 40, 'forty five minutes late': 45, 'two and a half hours late': 150, 'saadhe teen ghante late': 210, 'पांच घंटे लेट': 300, 'ten minutes late': 10, 'couple of hours late': 120 };
   for (const [t, m] of Object.entries(cases)) assert.equal(readMinutes(t), m, t);
-  assert.deepEqual([readDisruption('train hours late').minutes, readDisruption('train hours late').guess], [120, true]);
 });
 
 test('R5: AI minutes never make departure later', () => {
@@ -246,4 +245,37 @@ test('random chains: more delay never means earlier, and nothing arrives in the 
       cur = r.plan; t += (1 + rnd(90)) * MIN;
     }
   }
+});
+
+/* ---------- Final audit ---------- */
+
+test('F1: despair about being on time is not good news', () => {
+  for (const m of ['impossible to reach on time', 'how will I reach on time', 'I wont reach on time', 'doubt we get there on time']) assert.equal(readDisruption(m).kind, 'delay', m);
+  assert.equal(readDisruption('bus is on time').kind, 'fine');
+});
+
+test('F2: an amount is read correctly or asked for, never guessed', () => {
+  const read = { 'seventy five minutes late': 75, 'eighty minutes late': 80, 'train 40 late': 40, 'late by 35': 35, 'sade teen ghante late': 210, 'two and half hours late': 150, 'ninety nine minutes late': 99 };
+  for (const [m, n] of Object.entries(read)) assert.equal(readMinutes(m), n, m);
+  for (const m of ['sawa ghanta late', 'pachhattar minute late', 'one hundred and five minutes late', 'train hours late', 'some minutes late']) assert.equal(readDisruption(m).unclear, true, m);
+  for (const m of ['stuck in traffic', 'bus kharab ho gayi', 'Stuck in traffic, 25 min late', 'photo bhool gaya', 'bus no 45 broke down']) assert.equal(readDisruption(m).unclear, false, m);
+});
+
+test('F5: a forgotten ID is not dropped when the train is missing too', () => {
+  const r = readDisruption('forgot ID, train nahi aayi');
+  assert.deepEqual([r.kind, r.item, r.also], ['forgot', 'id', true]);
+});
+
+test('F6: the missing photo shop is remembered', async () => {
+  const { s, plan } = make({ travelMin: 60 });
+  const t = plan.leave + MIN;
+  const one = await say(s, plan, 'forgot photo', t, { places: async () => [] });
+  const gamble = one.options.find((o) => o.id === 'replace');
+  const two = await say(s, { ...one.plan, trip: gamble.trip }, '1 min late', t + MIN);
+  assert.equal(two.plan.status, 'tight');
+});
+
+test('F7: a name under a venue without a PIN code is left out', () => {
+  assert.equal(readAdmitCard('Venue: ABC School, Pune\nRavi Kumar').centre, 'ABC School, Pune');
+  assert.equal(readAdmitCard('Venue: ABC School,\nMG Road, Pune').centre, 'ABC School, MG Road, Pune');
 });
