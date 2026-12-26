@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Before the Gate: an exam-day travel agent</title>
+<meta name="description" content="An AI agent that plans your exam-day journey backwards from gate closing, double-checks the centre's map pin, and replans when something goes wrong.">
+<meta name="theme-color" content="#c2255c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23fff' stroke='%23c2255c' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2322252b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="omr on" aria-hidden="true"></span>Before the Gate</a>
+  <a href="https://github.com/Shushant-Kharate/before-the-gate">Source code</a>
+</header>
+
+<main>
+  <section class="ask" aria-labelledby="h1">
+    <h1 id="h1">The gate closes once. Know when to leave.</h1>
+    <p class="lead">Give the agent your exam centre. It checks the map pin, the road and the weather, then plans backwards from gate closing.</p>
+
+    <div class="samples" role="group" aria-label="Try a sample trip">
+      <span>Try a sample:</span>
+      <button type="button" data-sample="near">Across the city</button>
+      <button type="button" data-sample="far">Another city</button>
+      <button type="button" data-sample="wrong">Wrong PIN code</button>
+    </div>
+
+    <form id="form">
+      <details>
+        <summary>Fill from admit card text</summary>
+        <label for="card">Paste the text of your admit card. It is read on this device and never sent anywhere.</label>
+        <textarea id="card" rows="5"></textarea>
+        <button type="button" id="read-card">Fill the form</button>
+        <p id="card-msg" class="hint" role="status"></p>
+      </details>
+
+      <label for="centre">Exam centre, as printed on the admit card</label>
+      <textarea id="centre" rows="2" required placeholder="Name, area, city and PIN code"></textarea>
+
+      <label for="start">Starting from</label>
+      <input id="start" required placeholder="Area and city, not your full address" autocomplete="off">
+
+      <div class="row">
+        <div><label for="date">Exam date</label><input id="date" type="date" required></div>
+        <div><label for="report">Reporting time <small>(optional)</small></label><input id="report" type="time"></div>
+        <div><label for="gate">Gate closes</label><input id="gate" type="time" required></div>
+      </div>
+      <div class="row two">
+        <div><label for="mode">Travelling by</label>
+          <select id="mode"><option value="public">Bus or train</option><option value="car">Car or cab</option><option value="bike">Two-wheeler</option></select></div>
+        <div><label for="exam">Exam</label>
+          <select id="exam"><option value="other">Other exam</option><option value="neet">NEET UG</option><option value="cuet">CUET UG</option></select></div>
+      </div>
+      <label for="known">Know the real travel time? <small>Minutes, optional. A train or bus timetable beats my estimate.</small></label>
+      <input id="known" type="number" min="5" max="2880" inputmode="numeric">
+
+      <label class="check"><input type="checkbox" id="ai" checked><span>Let an AI model review the plan. It gets times, distance and weather, never your name, address or admit card.</span></label>
+      <button class="primary" id="go">Plan my exam day</button>
+      <p id="form-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="answer" id="answer" aria-label="Your plan">
+    <div class="empty" id="empty">
+      <div class="sheet" aria-hidden="true"></div>
+      <p>Your departure time will appear here, with every step the agent took to reach it.</p>
+    </div>
+    <div id="board" class="board" hidden aria-live="polite"></div>
+    <div id="pin" class="block" hidden></div>
+    <div id="when" class="block" hidden></div>
+    <div id="trouble" class="block trouble" hidden></div>
+    <div id="log" class="block" hidden>
+      <h2>What the agent did</h2>
+      <ol id="steps" class="steps"></ol>
+    </div>
+    <div id="buffer" class="block" hidden></div>
+    <div id="carry" class="block" hidden></div>
+    <div id="take" class="block" hidden></div>
+  </section>
+</main>
+
+<footer>
+  <p>Travel times are estimates without live traffic or train status. Your admit card always wins over this page. Nothing here can guarantee you reach on time.</p>
+  <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Search by Nominatim and Photon, routes by OSRM, weather by <a href="https://open-meteo.com/">Open-Meteo</a>, AI text by Pollinations.</p>
+</footer>
+<script src="vendor/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
