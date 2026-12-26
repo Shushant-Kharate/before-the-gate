@@ -91,6 +91,11 @@ export function applyResult(s, action, result, error) {
     s.queries[action.as].shift();
     if (result && action.as === 'centre' && !sameName(s.input.centre, result.name)) result = { ...result, precision: 'area' };
     if (result && (!s[action.as] || result.precision === 'exact')) s[action.as] = result;
+    // Once the area is known, queries without the building's name cannot tell us more.
+    if (action.as === 'centre' && s.centre) {
+      const name = s.input.centre.split(',')[0].trim();
+      s.queries.centre = s.queries.centre.filter((q) => q.startsWith(name));
+    }
     return;
   }
   if (action.as === 'check') { judgePin(s, error ? null : result); return; }
@@ -314,9 +319,11 @@ export async function replan(s, plan, event, now, tools, onStep = () => {}) {
   // First option that still makes it comfortably (they are listed by least effort). Otherwise the earliest arrival.
   const order = event.kind === 'forgot' && event.item === 'id' ? ['pack', 'back', 'bring'] : options.map((o) => o.id);
   const ranked = order.map((id) => options.find((o) => o.id === id)).filter(Boolean);
-  const chosen = ranked.find((o) => o.status === 'ok')
-    ?? (event.kind === 'forgot' ? ranked.find((o) => o.status === 'tight') : null)
-    ?? [...ranked].sort((a, b) => a.eta - b.eta)[0];
+  // An original ID is worth going back for while that still leaves half an hour: it does not depend on anyone else.
+  const fetchId = event.item === 'id' && ranked.find((o) => o.id === 'back' && o.eta <= s.gate - 30 * MIN);
+  const chosen = fetchId || ranked.find((o) => o.status === 'ok')
+    || (event.kind === 'forgot' && ranked.find((o) => o.status === 'tight'))
+    || [...ranked].sort((a, b) => a.eta - b.eta)[0];
   const next = { ...plan, eta: chosen.eta, leave: left ? plan.leave : depart, status: chosen.status, replanned: true };
   if (local && !left) next.localLeave = depart;
   return { event, options: ranked, chosen, plan: next, overnight, spare: Math.round((s.gate - chosen.eta) / MIN) };

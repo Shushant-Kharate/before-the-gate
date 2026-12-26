@@ -206,10 +206,10 @@ async function review(mine) {
     if (r.extra && !plan.replanned) {
       s.extra = r.extra; s.extraWhy = r.risk;
       plan = decide(s);
-      renderBoard(); renderWhen(); renderBuffer(); renderTrouble();
+      renderBoard(); renderWhen(); renderBuffer();
       applied = `I added ${r.extra} minutes. `;
     }
-    logStep({ tool: 'model', status: 'done', result: r, text: `${applied || 'No extra time needed. '}Main risk: ${r.risk} ${r.tip}` });
+    logStep({ tool: 'model', status: 'done', result: r, text: `${applied || (r.extra ? 'You had already started replanning, so I left the plan alone. ' : 'No extra time needed. ')}Main risk: ${r.risk} ${r.tip}` });
   } catch (e) {
     if (mine !== run) return;
     logStep({ tool: 'model', status: 'failed', error: e.status === 402 || e.status === 429 ? 'the free AI model allows one reply every 45 seconds' : 'no usable reply' });

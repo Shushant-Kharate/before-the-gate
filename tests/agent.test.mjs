@@ -53,7 +53,7 @@ test('area-only match makes the agent retry, then adds a buffer', async () => {
   const vague = { ...spot, precision: 'area' };
   const f = fake({ geocode: async () => vague, secondOpinion: async () => ({ other: vague, pin: spot }) });
   const { plan } = await runAgent(input, f.tools, { now });
-  assert.ok(names(f.calls).filter((n) => n === 'geocode').length > 3);
+  assert.ok(names(f.calls).filter((n) => n === 'geocode').length >= 3);
   assert.ok(plan.buffers.some((b) => b.label === 'Centre not pinpointed'));
 });
 
@@ -97,6 +97,8 @@ test('replan: forgotten photo uses the shop tool, forgotten ID goes back when th
   const id = await replan(state, plan, { kind: 'forgot', item: 'id' }, mid, f.tools);
   assert.equal(id.chosen.id, 'back');
   const late = await replan(state, plan, { kind: 'forgot', item: 'id' }, plan.leave + 40 * MIN, f.tools);
+  const slack = await replan(state, plan, { kind: 'forgot', item: 'id' }, plan.leave + 25 * MIN, f.tools);
+  assert.equal(slack.chosen.id, 'back'); // after reporting time, but 40 minutes before the gate
   assert.equal(late.options.find((o) => o.id === 'back').status, 'tight');
   assert.equal(late.chosen.id, 'bring'); // going back would leave 5 minutes
   const veryLate = await replan(state, { ...plan, eta: at('2027-01-22', '08:10') }, { kind: 'forgot', item: 'id' }, at('2027-01-22', '08:00'), f.tools);
